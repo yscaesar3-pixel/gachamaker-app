@@ -33,12 +33,14 @@ Deno.serve(async (req) => {
 
   const { data: draw, error: drawError } = await supabase
     .from("draws")
-    .select("id, winner_candidate_id")
+    .select("id, winner_candidate_id, awaiting_open_started_at")
     .eq("room_id", room.id)
     .order("draw_number", { ascending: false })
     .limit(1)
     .single();
   if (drawError || !draw) return errorResponse("draw_not_found", "抽選結果が見つかりません", 404);
+
+  if (draw.awaiting_open_started_at && Date.now() < Date.parse(draw.awaiting_open_started_at)) return errorResponse("too_early", "排出をお待ちください", 409);
 
   const { data: winner, error: winnerError } = await supabase
     .from("candidates")

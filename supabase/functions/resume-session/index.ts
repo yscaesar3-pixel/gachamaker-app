@@ -22,7 +22,7 @@ Deno.serve(async (req) => {
   const { data: room, error: roomError } = await supabase
     .from("rooms")
     .select(
-      "id, share_code, name, show_candidates, show_submitter, max_candidates_per_person, open_mode, status, host_participant_id, draw_count, candidate_count",
+      "id, share_code, name, show_candidates, show_submitter, max_candidates_per_person, open_mode, status, host_participant_id, draw_count, candidate_count, shake_sequence, shake_starts_at",
     )
     .eq("id", participant.room_id)
     .maybeSingle();
@@ -31,7 +31,7 @@ Deno.serve(async (req) => {
   if (!room) return errorResponse("room_not_found", "このガチャはもう存在しません", 404);
 
   // 外された/正式退出済みの場合はその旨だけ返す(再参加は不可)
-  if (participant.kicked) {
+  if (participant.kicked || participant.left_at) {
     return jsonResponse({
       membershipStatus: "kicked",
       room: serializeRoomSummary(room),
@@ -44,24 +44,28 @@ Deno.serve(async (req) => {
     });
   }
 
-  // 復帰扱い: オンライン状態を更新(ハートビートと同じ効果)
-  await supabase
-    .from("participants")
-    .update({ online: true, last_seen_at: new Date().toISOString() })
-    .eq("id", participant.id);
-
-  const [{ data: participants }, { data: candidates }] = await Promise.all([
-    supabase
-      .from("participants")
+  // Independent reads/heartbeat run concurrently. The viewer's online state
+  // is corrected after the successful heartbeat; errors never become empty lists.
+  const [heartbeat, participantsResult, candidatesResult] = await Promise.all([
+    supabase.from("participants")
+      .update({ online: true, last_seen_at: new Date().toISOString() })
+      .eq("id", participant.id).eq("kicked", false).is("left_at", null).select("id").maybeSingle(),
+    supabase.from("participants")
       .select("id, nickname, is_host, online, kicked, left_at, opened_current_draw, ready_current_draw")
       .eq("room_id", room.id),
-    supabase
-      .from("candidates")
+    supabase.from("candidates")
       .select("id, participant_id, text, created_at, deleted")
-      .eq("room_id", room.id)
-      .eq("deleted", false),
+      .eq("room_id", room.id).eq("deleted", false),
   ]);
-
+  if (heartbeat.error || participantsResult.error || candidatesResult.error) {
+    return errorResponse("lookup_failed", "確認に失敗しました", 500);
+  }
+  if (!heartbeat.data) return errorResponse("not_a_member", "このルームの参加者ではありません", 403);
+  const participants = participantsResult.data ?? [];
+  const candidates = candidatesResult.data ?? [];
+  for (const p of participants) if(p.id===participant.id) p.online=true;
+  // Derive count from the same visible server-side row set, not the cached counter.
+  room.candidate_count=candidates.length;
   const participantsById = new Map((participants ?? []).map((p) => [p.id, p]));
 
   // 現在の抽選の状態(あれば)。演出のやり直しはせず、今の到達点をそのまま返す。
@@ -69,7 +73,7 @@ Deno.serve(async (req) => {
   if (room.status === "awaiting_open" || room.status === "showing_result") {
     const { data: draw } = await supabase
       .from("draws")
-      .select("draw_number, started_at, open_mode, awaiting_open_started_at, winner_candidate_id, ended_at")
+      .select("id, draw_number, candidate_ids, started_at, open_mode, awaiting_open_started_at, winner_candidate_id, ended_at")
       .eq("room_id", room.id)
       .order("draw_number", { ascending: false })
       .limit(1)
@@ -102,10 +106,15 @@ Deno.serve(async (req) => {
 
       currentDraw = {
         drawNumber: draw.draw_number,
+        // Cosmetic color from the independent draw UUID and frozen candidate count.
+        // Do not expose candidate IDs or derive any pre-open metadata from the winner.
+        visualCapsuleCount: Math.min(30,draw.candidate_ids.length),
+        visualColorIndex: parseInt(draw.id.slice(0,8),16) % Math.max(1,Math.min(5,draw.candidate_ids.length)),
         startedAt: draw.started_at,
         openMode: draw.open_mode,
         awaitingOpenStartedAt: draw.awaiting_open_started_at,
         roomStatus: room.status,
+        revealAt: draw.open_mode === "all_together" && draw.ended_at ? new Date(Date.parse(draw.ended_at)+1000).toISOString() : null,
         revealed,
       };
     }
@@ -113,6 +122,8 @@ Deno.serve(async (req) => {
 
   return jsonResponse({
     membershipStatus: "active",
+    serverNow: Date.now(),
+    shake: room.shake_starts_at ? { sequence: room.shake_sequence, startsAt: room.shake_starts_at } : null,
     room: serializeRoomSummary(room),
     participants: serializeParticipants(participants ?? []),
     candidates: serializeCandidates(

@@ -20,17 +20,22 @@ workflows:
         BUNDLE_ID: "com.yutaXXX.gachamaker"
         XCODE_PROJECT: "ios/App/App.xcodeproj"
         XCODE_SCHEME: "App"
-      node: latest
+      node: 24.18.0
 
     scripts:
-      - name: npm install
+      - name: npm ci
         script: |
-          npm install
+          npm ci
 
       # このプロジェクトはビルドツール(webpackなど)を使わず、
       # web/ フォルダの中身をそのままCapacitorが読み込む構成のため、
       # 「npm run build」のようなWeb側のビルド工程は不要。
       # npx cap syncが web/ の中身をios/App/App/publicへコピーしてくれる。
+      - name: Prepare ad-free web assets (optional staging environment variables)
+        script: |
+          npm run build
+          npm test
+
       - name: Sync web assets into the iOS project
         script: |
           npx cap sync ios

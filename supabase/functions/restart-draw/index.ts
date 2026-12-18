@@ -12,6 +12,7 @@ Deno.serve(async (req) => {
 
   const participant = await authenticateParticipant(req);
   if (!participant) return errorResponse("unauthorized", "認証情報が無効です", 401);
+  if (participant.kicked || participant.left_at) return errorResponse("not_a_member", "退出済みです", 403);
   if (!participant.is_host) return errorResponse("forbidden", "ホストのみ操作できます", 403);
 
   const supabase = getServiceClient();

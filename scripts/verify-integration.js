@@ -1,0 +1,20 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),{stageConfig}=require('./prepare-web');
+const root=path.resolve(__dirname,'..'),read=f=>fs.readFileSync(path.join(root,f),'utf8');
+const p=JSON.parse(read('package.json')),l=JSON.parse(read('package-lock.json')),cap=JSON.parse(read('capacitor.config.json'));
+assert.equal(cap.appId,'com.yutaXXX.gachamaker');assert.equal(cap.webDir,'web');assert.equal(p.version,'2.0.0');
+assert.equal(p.dependencies['@capacitor/app'],l.packages['node_modules/@capacitor/app'].version);
+assert.equal(p.dependencies['@capacitor/haptics'],l.packages['node_modules/@capacitor/haptics'].version);
+assert.ok(!Object.keys(l.packages).some(k=>/admob/i.test(k)));
+const plist=read('ios/App/App/Info.plist');assert.doesNotMatch(plist,/GADApplicationIdentifier|SKAdNetworkItems|NSUserTrackingUsageDescription/);assert.match(plist,/NSMotionUsageDescription/);
+const proj=read('ios/App/App.xcodeproj/project.pbxproj');assert.match(proj,/MARKETING_VERSION = 2\.0\.0/);assert.match(proj,/TARGETED_DEVICE_FAMILY = 1/);
+const html=read('web/index.html');const scripts=[...html.matchAll(/<script src="([^"]+)"/g)].map(m=>m[1]);assert.ok(scripts.includes('vendor/supabase.js'));for(const script of scripts){assert.ok(!script.startsWith('http'));const s=read('web/'+script);assert.doesNotMatch(s,/ca-app-pub-\d+|\.AdMob\b|showBanner\s*\(|requestTrackingAuthorization\s*\(/i)}
+assert.doesNotMatch(read('web/online-ui.js'),/cdn\.jsdelivr/);
+assert.equal(stageConfig({}).enabled,false);
+const ref='abcdefghijklmnopqrst',url='https://'+ref+'.supabase.co',jwt=role=>'header.'+Buffer.from(JSON.stringify({role,ref,exp:4102444800})).toString('base64url')+'.signature';
+assert.equal(stageConfig({GACHA_STAGE_URL:url,GACHA_STAGE_ANON_KEY:jwt('anon')}).enabled,true);
+assert.throws(()=>stageConfig({GACHA_STAGE_URL:url,GACHA_STAGE_ANON_KEY:jwt('service_role')}));
+assert.throws(()=>stageConfig({GACHA_STAGE_URL:'https://arpkjnbnyyytdcbzeitk.supabase.co',GACHA_STAGE_ANON_KEY:jwt('anon')}));
+assert.throws(()=>stageConfig({GACHA_STAGE_URL:url}));
+assert.doesNotMatch(read('supabase/functions.sql').match(/perform realtime.send\([\s\S]*?\);/)[0],/candidateText|submitterNickname/);
+console.log('PASS: identity, iPhone, dependency pins, no ads/ATT, local SDK, staging-only guard, sanitized SQL broadcast');

@@ -1,0 +1,50 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const noop=()=>{},ids=new Map(),gradient={addColorStop:noop};
+const canvas=new Proxy({createLinearGradient:()=>gradient,createRadialGradient:()=>gradient},{get:(o,k)=>o[k]??noop,set:(o,k,v)=>(o[k]=v,true)});
+function element(){return {value:'',textContent:'',children:[],checked:false,hidden:false,disabled:false,width:800,height:1000,dataset:{},replaceChildren(...a){this.children=a;if(a.length&&a[0].value)this.value=a[0].value},append(...a){this.children.push(...a)},setAttribute:noop,addEventListener(k,fn){this['on'+k]=fn},getContext:()=>canvas,getBoundingClientRect:()=>({left:0,top:0,width:400,height:500}),focus:noop}}
+const source=fs.readFileSync(__dirname+'/index.html','utf8');
+for(const m of source.matchAll(/id="([^"]+)"/g)){assert.ok(!ids.has(m[1]),'duplicate id: '+m[1]);ids.set(m[1],element())}
+const backs=[...source.matchAll(/data-back="([^"]+)"/g)].map(m=>Object.assign(element(),{dataset:{back:m[1]}}));
+const document={getElementById(id){assert.ok(ids.has(id),'missing '+id);return ids.get(id)},querySelectorAll:()=>backs,createElement:element,body:{classList:{toggle:noop}}};
+let confirm=true;const db=new Map(),storage={getItem:k=>db.get(k)??null,setItem:(k,v)=>db.set(k,v)};
+const sandbox={localStorage:storage,document,crypto:require('node:crypto').webcrypto,GachaPhysics:require('./physics'),requestAnimationFrame:noop,window:{scrollTo:noop,confirm:()=>confirm},console};
+vm.createContext(sandbox);for(const f of ['engine.js','store.js','ui.js'])vm.runInContext(fs.readFileSync(__dirname+'/'+f,'utf8'),sandbox);
+const run=s=>vm.runInContext(s,sandbox),e=id=>document.getElementById(id),click=id=>e(id).onclick(),advance=n=>run('for(let k=0;k<'+n+';k++)tick(P.DT)');
+const E=sandbox.GachaEngine,U=sandbox.GachaShell,screen=n=>{assert.equal(U.getState().screen,n);for(const k of ['home','help','mode','group','room','game','presets','history','online'])assert.equal(e('screen-'+k).hidden,k!==n)};
+
+const flush=()=>Promise.resolve();
+(async()=>{
+ click('home-solo');screen('game');
+ e('bulk-text').value=' 寿司 \r\n\nカレー\n寿司';e('bulk-text').oninput();assert.equal(e('bulk-add').disabled,false);click('bulk-add');
+ assert.equal(E.getState().count,3);assert.equal(e('bulk-text').value,'');
+ assert.equal(run('balls.length'),0);advance(51);assert.equal(run('balls.length'),1);advance(120);assert.equal(run('balls.length'),3);
+ assert.deepEqual(Array.from(E.getState().candidates,x=>x.text),['寿司','カレー','寿司']);
+ click('bulk-add');assert.equal(E.getState().count,3);
+ e('bulk-text').value=Array(28).fill('超過').join('\n');e('bulk-text').oninput();assert.equal(e('bulk-add').disabled,true);click('bulk-add');assert.equal(E.getState().count,3);assert.ok(e('bulk-text').value);
+ e('bulk-text').value='有効\n'+'あ'.repeat(61);e('bulk-text').oninput();assert.equal(e('bulk-add').disabled,true);click('bulk-add');assert.equal(E.getState().count,3);
+ e('bulk-text').value=' \n  ';e('bulk-text').oninput();assert.equal(e('bulk-add').disabled,true);
+ assert.equal(E.addCandidates([{text:'有効',externalId:'a'},{text:'重複',externalId:'a'}]),false);assert.equal(E.getState().count,3);
+ e('preset-name').value='夕食';click('save-preset');assert.equal(e('preset-message').textContent,'プリセットを保存しました。');
+ const id=e('preset-select').value;
+ click('load-preset');assert.equal(E.getState().count,6);advance(200);
+ click('spin');click('skip');assert.equal(E.getState().phase,'ready');await flush();assert.equal(JSON.parse(db.get(sandbox.GachaStore.KEY)).history.length,0);
+ click('open');click('skip');await flush();assert.equal(JSON.parse(db.get(sandbox.GachaStore.KEY)).history.length,1);
+ click('game-back');click('confirm-ok');screen('home');screen('home');click('home-history');screen('history');assert.equal(e('history-list').children.length,1);
+ click('clear-history');click('confirm-ok');assert.equal(JSON.parse(db.get(sandbox.GachaStore.KEY)).history.length,0);
+ backs.find(x=>x.dataset.back==='home').onclick();click('home-presets');screen('presets');assert.equal(e('preset-list').children.length,1);
+ e('preset-list').children[0].children[3].children[0].onclick();screen('game');assert.equal(E.getState().count,3);advance(200);
+ e('preset-select').value=id;e('preset-select').onchange();
+ assert.ok(E.addCandidates(Array.from({length:25},(_,i)=>({text:'x'+i}))));await flush();assert.equal(E.getState().count,28);assert.equal(e('load-preset').disabled,true);click('load-preset');assert.equal(E.getState().count,28);
+ e('bulk-text').value='最後1\n最後2';e('bulk-text').oninput();click('bulk-add');assert.equal(E.getState().count,30);
+ click('game-back');click('confirm-ok');screen('presets');backs.find(x=>x.dataset.back==='home').onclick();click('home-group');e('player-name').value='ホスト';click('create-room');e('new-member').value='参加者';click('add-member');click('room-start');screen('game');assert.equal(e('preset-panel').hidden,true);
+ e('active-player').value='p2';e('bulk-text').value='a\nb';e('bulk-text').oninput();click('bulk-add');advance(110);
+ assert.deepEqual(Array.from(E.getState().candidates,x=>x.externalId),['p2:1','p2:2']);
+ E.startDraw({winnerId:'p2:2',keep:true});click('skip');click('open');click('skip');await flush();
+ assert.equal(JSON.parse(db.get(sandbox.GachaStore.KEY)).history[0].mode,'group');
+ assert.equal(JSON.parse(db.get(sandbox.GachaStore.KEY)).history[0].text,'b');
+ E.next();advance(85);assert.equal(E.getState().count,2);
+ E.startDraw({winnerId:'p2:2',keep:true});click('skip');click('open');click('skip');await flush();
+ assert.equal(JSON.parse(db.get(sandbox.GachaStore.KEY)).history.length,2);
+ console.log('PASS: batch input and sequential feed, duplicate text, invalid/overflow atomicity, preset save/load/overflow, result-only history and keep redraw, group attribution');
+})().catch(err=>{console.error(err);process.exitCode=1});

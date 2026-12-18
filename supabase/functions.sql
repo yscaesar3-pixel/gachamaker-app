@@ -135,20 +135,9 @@ begin
     update gacha.rooms set status = 'showing_result' where id = p_room_id;
     update gacha.draws set ended_at = now() where id = v_draw.id;
 
-    select text, participant_id into v_winner_text, v_winner_participant_id
-    from gacha.candidates where id = v_draw.winner_candidate_id;
-
-    v_submitter_nickname := null;
-    if v_room.show_submitter then
-      select nickname into v_submitter_nickname
-      from gacha.participants where id = v_winner_participant_id;
-    end if;
-
+    -- V2: notifications never contain candidate text or participant names.
     perform realtime.send(
-      jsonb_build_object(
-        'candidateText', v_winner_text,
-        'submitterNickname', v_submitter_nickname
-      ),
+      jsonb_build_object('drawNumber', v_draw.draw_number),
       'draw_opened',
       'room:' || p_room_id::text,
       false

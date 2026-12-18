@@ -15,6 +15,7 @@ export type RoomEventName =
   | "candidate_removed"
   | "room_status_changed"
   | "draw_started"
+  | "room_shaken"
   | "ready_count_changed"
   | "draw_opened"
   | "room_reset_for_replay";
@@ -22,14 +23,14 @@ export type RoomEventName =
 export async function broadcastRoomEvent(
   roomId: string,
   event: RoomEventName,
-  payload: Record<string, unknown>,
+  _payload: Record<string, unknown>,
 ) {
   const supabase = getServiceClient();
   const channel = supabase.channel(`room:${roomId}`);
   await channel.send({
     type: "broadcast",
     event,
-    payload,
+    payload: {},
   });
   // Edge Function内で作ったchannelは使い捨てなのですぐ外す
   await supabase.removeChannel(channel);

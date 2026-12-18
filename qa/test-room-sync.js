@@ -1,0 +1,23 @@
+'use strict';
+const assert=require('node:assert/strict'),{createSync,transport}=require('./room-sync');
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+(async()=>{
+ let count=0,requests=[],applied=[];
+ const sync=createSync({delay:5,read:id=>new Promise(resolve=>{count++;requests.push({id,resolve})}),apply:x=>applied.push(x)});
+ sync.start('one');assert.equal(count,1);
+ for(let i=0;i<100;i++)sync.invalidate();
+ requests[0].resolve('first');await sleep(12);
+ assert.equal(count,2);assert.deepEqual(applied,['first']);requests[1].resolve('latest');await sleep(12);assert.deepEqual(applied,['first','latest']);
+ for(let i=0;i<100;i++)sync.invalidate();await sleep(12);assert.equal(count,3);
+ sync.start('two');assert.equal(count,4);requests[2].resolve('old room');requests[3].resolve('new room');await sleep(12);
+ assert.deepEqual(applied,['first','latest','new room']);
+ sync.invalidate();sync.stop();await sleep(12);assert.equal(count,4);
+ const calls=[],handlers={},channel={on(_,{event},fn){handlers[event]=fn;return this},subscribe(fn){fn('SUBSCRIBED');return this}};
+ let invalidations=0,removed=0;
+ const api=transport({enabled:true,url:'https://staging.example.test',anonKey:'test-anon'},{fetcher:async(url,opts)=>{calls.push({url,opts});return {ok:true,json:async()=>({ok:true})}},clientFactory:()=>()=>({channel:()=>channel,removeChannel:()=>{removed++}})});
+ await api.call('create-room',{name:'test'});assert.ok(!calls[0].opts.headers['x-participant-token']);
+ api.attach('r','token',()=>invalidations++,()=>{});handlers.draw_opened({payload:{candidateText:'fake'}});assert.equal(invalidations,2);
+ await api.call('resume-session');assert.equal(calls[1].opts.headers['x-participant-token'],'token');
+ api.disconnect();handlers.draw_opened({payload:{candidateText:'fake'}});assert.equal(invalidations,2);assert.equal(removed,1);
+ console.log('PASS: 100-notification bursts => 1 trailing read, no lost in-flight invalidation, session isolation, hint-only channel and authenticated REST');
+})().catch(e=>{console.error(e);process.exitCode=1});

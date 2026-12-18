@@ -1,0 +1,32 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const noop=()=>{},ids=new Map(),gradient={addColorStop:noop};
+const canvas=new Proxy({createLinearGradient:()=>gradient,createRadialGradient:()=>gradient},{get:(o,k)=>o[k]??noop,set:(o,k,v)=>(o[k]=v,true)});
+function element(){return {value:'',textContent:'',children:[],checked:false,hidden:false,disabled:false,width:800,height:1000,dataset:{},replaceChildren(...a){this.children=a;if(a.length&&a[0].value)this.value=a[0].value},append(...a){this.children.push(...a)},setAttribute:noop,addEventListener(k,fn){this['on'+k]=fn},getContext:()=>canvas,getBoundingClientRect:()=>({left:0,top:0,width:400,height:500}),focus:noop}}
+const source=fs.readFileSync(__dirname+'/index.html','utf8');
+for(const m of source.matchAll(/id="([^"]+)"/g)){assert.ok(!ids.has(m[1]),'duplicate id: '+m[1]);ids.set(m[1],element())}
+const backs=[...source.matchAll(/data-back="([^"]+)"/g)].map(m=>Object.assign(element(),{dataset:{back:m[1]}}));
+const document={getElementById(id){assert.ok(ids.has(id),'missing '+id);return ids.get(id)},querySelectorAll:()=>backs,createElement:element,body:{classList:{toggle:noop}}};
+let confirm=true;
+const sandbox={document,crypto:require('node:crypto').webcrypto,GachaPhysics:require('./physics'),requestAnimationFrame:noop,window:{scrollTo:noop,confirm:()=>confirm},console};
+vm.createContext(sandbox);for(const f of ['engine.js','store.js','ui.js'])vm.runInContext(fs.readFileSync(__dirname+'/'+f,'utf8'),sandbox);
+const run=s=>vm.runInContext(s,sandbox),e=id=>document.getElementById(id),click=id=>e(id).onclick(),advance=n=>run('for(let k=0;k<'+n+';k++)tick(P.DT)');
+const E=sandbox.GachaEngine,U=sandbox.GachaShell,screen=n=>{assert.equal(U.getState().screen,n);for(const k of ['home','help','mode','group','room','game','presets','history','online'])assert.equal(e('screen-'+k).hidden,k!==n)};
+click('home-solo');screen('game');click('game-back');screen('home');click('home-help');screen('help');backs.find(x=>x.dataset.back==='home').onclick();screen('home');
+click('play');screen('mode');click('solo-mode');screen('game');assert.equal(e('sample').hidden,false);assert.equal(e('player-picker').hidden,true);
+e('candidate').value='寿司';click('add');advance(100);assert.equal(E.getState().count,1);assert.equal(E.getState().candidates[0].externalId,null);
+click('spin');click('skip');assert.equal(E.getState().phase,'ready');click('open');click('skip');assert.equal(E.getState().result.text,'寿司');
+click('game-back');assert.equal(e('confirm-layer').hidden,false);click('confirm-cancel');screen('game');click('game-back');click('confirm-ok');screen('mode');assert.equal(E.getState().count,0);
+click('group-mode');screen('group');click('create-room');assert.ok(e('group-error').textContent);
+e('player-name').value='ユウタ';e('join-code').value='abc';click('join-room');assert.ok(e('group-error').textContent);
+e('join-code').value='123456';click('join-room');screen('room');assert.equal(U.getState().room.code,'123456');
+e('new-member').value='あき';click('add-member');assert.equal(U.getState().room.members.length,2);
+e('new-member').value='あき';click('add-member');assert.equal(U.getState().room.members.length,2);
+click('room-start');screen('game');assert.equal(e('sample').hidden,true);assert.equal(e('candidates').hidden,true);assert.equal(e('active-player').children.length,2);
+e('active-player').value='p1';e('candidate').value='ラーメン';click('add');
+e('active-player').value='p2';e('candidate').value='カレー';click('add');advance(300);
+assert.equal(E.getState().count,2);assert.equal(E.getState().candidates[0].externalId,'p1:1');assert.equal(E.getState().candidates[1].externalId,'p2:2');
+assert.ok(E.startDraw({winnerId:'p2:2'}));click('skip');click('open');click('skip');assert.equal(E.getState().result.text,'カレー');
+click('game-back');click('confirm-ok');screen('room');assert.equal(E.getState().count,0);click('leave-room');screen('group');
+click('create-room');screen('room');assert.match(U.getState().room.code,/^[0-9]{6}$/);
+console.log('PASS: navigation, solo draw, local room creation/join preview, validation, player identities, group draw, cancel/return');
