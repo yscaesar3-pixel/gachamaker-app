@@ -17,4 +17,5 @@ assert.throws(()=>stageConfig({GACHA_STAGE_URL:url,GACHA_STAGE_ANON_KEY:jwt('ser
 assert.throws(()=>stageConfig({GACHA_STAGE_URL:'https://arpkjnbnyyytdcbzeitk.supabase.co',GACHA_STAGE_ANON_KEY:jwt('anon')}));
 assert.throws(()=>stageConfig({GACHA_STAGE_URL:url}));
 assert.doesNotMatch(read('supabase/functions.sql').match(/perform realtime.send\([\s\S]*?\);/)[0],/candidateText|submitterNickname/);
+assert.match(read('ios/App/App/AppDelegate.swift'),/application\.applicationSupportsShakeToEdit\s*=\s*false/);
 console.log('PASS: identity, iPhone, dependency pins, no ads/ATT, local SDK, staging-only guard, sanitized SQL broadcast');

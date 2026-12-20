@@ -2,7 +2,7 @@
 (function(){
 'use strict';
 const el=id=>document.getElementById(id),E=globalThis.GachaEngine;
-let screen='home',mode='solo',room=null,seq=0,gameOrigin='mode',pendingConfirm=null;
+let screen='home',mode='solo',room=null,seq=0,gameOrigin='mode',pendingConfirm=null,drawPresetItems=null;
 let storage=null;try{storage=globalThis.localStorage}catch(_){}
 const saved=GachaStore.create(storage);
 const saveWarning='保存領域を利用できません。データは現在の画面を開いている間のみ保持されます。';
@@ -51,15 +51,15 @@ on('add-member',()=>{
 });
 on('leave-room',()=>{room=null;el('room-error').textContent='';show('group')});
 function startGame(nextMode,origin=nextMode==='group'?'room':'mode'){
- gameOrigin=origin;mode=nextMode;seq=0;E.reset();el('candidate').value='';el('settings').open=false;
- el('bulk-text').value='';el('bulk-details').open=false;el('preset-panel').open=false;el('preset-name').value='';message('input-message','');message('preset-message','');
+ gameOrigin=origin;mode=nextMode;seq=0;drawPresetItems=null;E.reset();el('candidate').value='';el('settings').open=false;
+ el('bulk-text').value='';el('bulk-details').open=false;el('preset-panel').open=false;el('game-history-panel').open=false;el('preset-name').value='';message('input-message','');message('preset-message','');
  const online=mode==='online',group=mode==='group';
  el('game-title').textContent=group||online?'みんなで遊ぶ':'ひとりで遊ぶ';
  el('game-subtitle').textContent=online?'オンライン検証':group?'体験ルーム '+room.code:'';
  el('player-picker').hidden=!group;el('entry-note').hidden=!group;el('input-limit-label').textContent=online?'1候補30文字':'最大30個';el('candidate').maxLength=online?30:60;
  el('candidates').hidden=group||online;el('sample').hidden=group||online;el('preset-panel').hidden=group||online;el('online-room-panel').hidden=!online;el('online-candidates').hidden=!online;el('reset').hidden=online;el('skip').hidden=online;el('keep').disabled=online;el('bulk-details').hidden=online&&!globalThis.GachaNetworkConfig?.batchEndpoint;
  if(group){el('active-player').replaceChildren(...room.members.map(m=>{const o=document.createElement('option');o.value=m.id;o.textContent=m.name;return o}))}
- show('game');refreshSelect();refreshControls();
+ show('game');refreshSelect();refreshControls();renderGameHistory();
 }
 on('room-start',()=>startGame('group'));
 function confirmAction(title,body,label,action){
@@ -102,12 +102,23 @@ function validateBulk(){
  else if(st.phase!=='idle')error='抽選・演出の完了をお待ちください。';
  return {...parsed,free,error};
 }
+function presetItems(st){
+ if(mode!=='solo')return [];
+ if(st.phase==='idle')return st.candidates.map(x=>x.text);
+ if(st.phase==='result'&&st.result)return drawPresetItems?.slice()??[...st.candidates.map(x=>x.text),st.result.text];
+ return [];
+}
 function refreshControls(){
  const p=validateBulk(),st=E.getState(),count=el('bulk-count');
  count.textContent=p.items.length+'件 ／ 残り'+p.free+'個'+(p.error?'　'+p.error:'');count.className='bulk-count'+(p.error?' invalid':'');
  el('bulk-add').disabled=!!p.error||!p.items.length;
  const preset=saved.presets().find(x=>x.id===el('preset-select').value);
- el('save-preset').disabled=mode!=='solo'||st.phase!=='idle'||!st.count;
+ const items=presetItems(st),result=mode==='solo'&&st.phase==='result';
+ el('save-preset').disabled=!items.length;
+ el('result-save-preset').hidden=!result;
+ el('preset-save-label').textContent=result?'抽選前の候補（当選を含む '+items.length+'個）を保存':'現在の候補一覧を保存';
+ el('preset-load-area').hidden=result;
+ el('preset-panel').hidden=mode!=='solo'||['ready','opening'].includes(st.phase);
  el('load-preset').disabled=mode!=='solo'||st.phase!=='idle'||!preset||preset.items.length>p.free;
  el('preset-fit').textContent=preset&&preset.items.length>p.free?'空き容量は'+p.free+'個です。プリセット全体を追加するには空きが不足しています。':'';
 }
@@ -126,15 +137,16 @@ function refreshSelect(){
  select.value=presets.some(p=>p.id===old)?old:'';
 }
 on('save-preset',()=>{
- const st=E.getState();if(mode!=='solo'||st.phase!=='idle'||!st.count)return;
- const res=saved.savePreset(el('preset-name').value,st.candidates.map(x=>x.text));
+ const st=E.getState(),items=presetItems(st);if(!items.length)return;
+ const res=saved.savePreset(el('preset-name').value,items);
  if(!res.ok){message('preset-message',res.error,true);return}
  el('preset-name').value='';refreshSelect();el('preset-select').value=res.id;refreshControls();
  message('preset-message',res.persistent?'プリセットを保存しました。':'一時保存しました。'+saveWarning,!res.persistent);
 });
+on('result-save-preset',()=>{if(mode!=='solo'||E.getState().phase!=='result')return;el('preset-panel').open=true;el('preset-name').focus();el('preset-panel').scrollIntoView?.({behavior:'smooth',block:'center'})});
 on('load-preset',()=>{
  const p=saved.presets().find(x=>x.id===el('preset-select').value);
- if(mode!=='solo'||!p)return;
+ if(mode!=='solo'||E.getState().phase!=='idle'||!p)return;
  if(!batch(p.items)){message('preset-message','全候補を追加できません。空き容量と演出の状態を確認してください。',true);return}
  el('preset-panel').open=false;message('input-message',p.items.length+'個のカプセルを投入します。');refreshControls();
 });
@@ -147,20 +159,30 @@ function renderPresets(){
   actions.append(btn('このガチャで遊ぶ','primary',()=>{startGame('solo','presets');if(batch(p.items)){message('input-message',p.items.length+'個のカプセルを投入します。');refreshControls()}}),btn('削除','secondary',()=>{confirmAction('プリセットを削除しますか？','「'+p.name+'」を削除します。','削除する',()=>{saved.deletePreset(p.id);renderPresets()})}));card.append(title,meta,preview,actions);return card;
  }));
 }
+function historyMeta(h){return new Date(h.at).toLocaleString('ja-JP',{month:'numeric',day:'numeric',year:'numeric',hour:'2-digit',minute:'2-digit'})+' ・ '+(h.mode==='solo'?'ひとり':'みんな')}
+function renderGameHistory(){
+ const all=saved.history();el('game-history-count').textContent=all.length+'件';
+ storageNote('game-history-storage-note');
+ el('game-history-list').replaceChildren(...(all.length?all.map(h=>{
+  const row=make('div','game-history-item');row.append(make('strong',null,h.text),make('small',null,historyMeta(h)));return row;
+ }):[make('p','empty-state','まだ抽選履歴はありません。')]));
+}
 function renderHistory(){
  storageNote('history-storage-note');const all=saved.history();el('history-count').textContent=all.length+'件（最新200件）';el('clear-history').disabled=!all.length;
  if(!all.length){el('history-list').replaceChildren(make('p','empty-state','まだ抽選履歴はありません。ガチャを開封すると結果が記録されます。'));return}
  el('history-list').replaceChildren(...all.map(h=>{
-  const card=make('article','panel history-row'),info=make('div'),title=make('h2','saved-title',h.text),meta=make('p','saved-meta',new Date(h.at).toLocaleString('ja-JP',{month:'numeric',day:'numeric',year:'numeric',hour:'2-digit',minute:'2-digit'})+' ・ '+(h.mode==='solo'?'ひとり':'みんな（体験版）'));
+  const card=make('article','panel history-row'),info=make('div'),title=make('h2','saved-title',h.text),meta=make('p','saved-meta',historyMeta(h));
   info.append(title,meta);card.append(info,btn('削除','secondary',()=>{saved.deleteHistory(h.id);renderHistory()}));return card;
  }));
 }
 on('clear-history',()=>{if(saved.history().length)confirmAction('抽選履歴を削除しますか？','すべての履歴が消去されます。','削除する',()=>{saved.clearHistory();renderHistory()})});
 E.subscribe(evt=>{
+ if(evt.type==='phase'&&evt.state.phase==='spin'&&evt.mode==='solo')drawPresetItems=evt.state.candidates.map(x=>x.text);
  if(evt.type==='phase'&&evt.state.phase==='result'&&evt.state.result){
   saved.record(evt.state.result.text,evt.mode==='group'||evt.mode==='online'?'group':'solo');
   if(!saved.persistent())message('history-result-note',saveWarning,true);
   if(screen==='history')renderHistory();
+  if(screen==='game')renderGameHistory();
  }
  if(screen==='game'){if(E.getState().phase!=='result')message('history-result-note','');refreshControls()}
 });

@@ -72,12 +72,14 @@
  <p class="small-note" id="entry-note" hidden>候補はこの画面では一覧表示しません（端末内試作）。</p>
  </div>
  <button id="spin" class="primary big">ガチャを回す！</button><button id="open" class="primary big">開封</button>
+ <button id="result-save-preset" class="secondary result-save" type="button" hidden>今回の候補をプリセットに保存</button>
+ <details id="game-history-panel" class="panel"><summary>抽選履歴 <span id="game-history-count" class="muted"></span></summary><p id="game-history-storage-note" class="small-note" hidden></p><div id="game-history-list" class="game-history-list"></div></details>
  <div class="row"><button id="mix" class="secondary">撹拌</button><button id="sample" class="secondary">サンプル投入</button><button id="skip" class="secondary">スキップ</button></div>
  <details id="online-candidates" class="panel" hidden><summary>サーバーの候補</summary><div id="online-candidate-list" class="saved-list"></div></details><details id="candidates" class="panel" open><summary>候補一覧</summary><div id="list"></div></details>
  <details id="preset-panel" class="panel"><summary>プリセット</summary>
- <div class="preset-form"><label for="preset-name" class="field-label">現在の候補一覧を保存</label><div class="entry"><input id="preset-name" class="field" maxlength="40" placeholder="例：今日の夕食"><button id="save-preset" class="secondary">保存</button></div>
- <label for="preset-select" class="field-label">保存済み候補を追加投入</label><div class="entry"><select id="preset-select" class="field"></select><button id="load-preset" class="secondary">投入</button></div>
- <p id="preset-fit" class="small-note" role="status"></p><p id="preset-message" class="inline-message" role="status"></p></div>
+ <div class="preset-form"><label id="preset-save-label" for="preset-name" class="field-label">現在の候補一覧を保存</label><div class="entry"><input id="preset-name" class="field" maxlength="40" placeholder="例：今日の夕食"><button id="save-preset" class="secondary">保存</button></div>
+ <div id="preset-load-area"><label for="preset-select" class="field-label">保存済み候補を追加投入</label><div class="entry"><select id="preset-select" class="field"></select><button id="load-preset" class="secondary">投入</button></div>
+ <p id="preset-fit" class="small-note" role="status"></p></div><p id="preset-message" class="inline-message" role="status"></p></div>
  </details>
  <details id="settings" class="panel"><summary>設定・動作確認</summary><div class="feedback-row"><label><input type="checkbox" id="keep">当選候補を戻す</label><label><input type="checkbox" id="sound" checked>効果音</label><label><input type="checkbox" id="haptics" checked>振動</label><label>音量<input type="range" id="volume" min="0" max="100" value="75" aria-label="効果音の音量"></label><button id="enable-motion" type="button">シェイクを有効にする</button><button id="test-shake" type="button">シェイクを試す</button><button id="test-feedback" type="button">音・振動を試す</button><span id="motion-status" role="status">シェイクOFF</span><button id="reset">リセット</button></div></details>
 </section>
