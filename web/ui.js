@@ -80,6 +80,7 @@ on('game-back',()=>{
  const st=E.getState(),leave=()=>{
   if(mode==='online')globalThis.GachaOnline?.leave();E.stopGameFeedback?.();E.reset();el('candidate').value='';el('bulk-text').value='';show(gameOrigin);
  };
+ if(mode==='online'&&globalThis.GachaOnline?.isTerminal?.()){leave();return}
  if(mode==='online'||st.count||st.phase!=='idle'||el('candidate').value.trim()||el('bulk-text').value.trim()){
   confirmAction(mode==='online'?'ルームから退出しますか？':'ガチャを終了しますか？',mode==='online'?'オンライン接続を終了して戻ります。':'入れた候補・未送信の入力は消去されます。保存済みプリセットと抽選履歴は残ります。','終了して戻る',leave);
  }else leave();

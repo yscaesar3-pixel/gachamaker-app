@@ -35,3 +35,5 @@ canvas{touch-action:none}
 .game-history-item{padding:9px 2px;border-top:1px solid #e9dfd0;overflow-wrap:anywhere}
 .game-history-item strong{display:block;font-size:14px;color:#be414a}.game-history-item small{display:block;color:var(--muted);font-size:11px;margin-top:4px}
 .game-history-list .empty-state{padding:12px 4px;font-size:13px}
+
+#online-members:empty{display:none}#online-members .online-kick{flex-shrink:0;color:#b63a41;min-height:44px;white-space:nowrap}

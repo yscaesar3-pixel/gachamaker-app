@@ -5,7 +5,7 @@ const cfg=root.GachaNetworkConfig||{},el=id=>document.getElementById(id),E=root.
 const api=root.GachaRoomSync.transport(cfg),clock=root.GachaClock.createClock();
 let drawSchedule=null,shakeSchedule=null,seenShake=null,openingAt=null;
 const ms=value=>typeof value==='number'?value:Date.parse(value);
-let snapshot=null,roomId=null,epoch=0,busy=false,readySent=false,seenDraw=null,pendingReveal=null,initial=true,status='polling',timer=null,lastRead=0,visualSeq=0,setupBusy=false,stale=true,mutationRevision=0,pendingRevision=null,renderKey='',foreground=root.GachaLifecycle?.isActive?.()!==false;
+let snapshot=null,roomId=null,epoch=0,busy=false,readySent=false,seenDraw=null,pendingReveal=null,initial=true,status='polling',timer=null,lastRead=0,visualSeq=0,setupBusy=false,stale=true,mutationRevision=0,pendingRevision=null,renderKey='',terminal=false,foreground=root.GachaLifecycle?.isActive?.()!==false;
 const on=(id,fn)=>el(id).addEventListener('click',fn);
 const say=t=>{el('online-note').textContent=t};
 const valid=()=>roomId&&U.isOnline();
@@ -17,7 +17,7 @@ function remaining(){
  return Math.max(0,Math.min(30,200-r.candidateCount,r.maxCandidatesPerPerson==null?200:r.maxCandidatesPerPerson-own));
 }
 function controls(){
- if(!valid())return;
+ if(!U.isOnline()||(!valid()&&!terminal))return;
  const r=snapshot?.room,st=E.getState(),host=isHost(),accept=accepting();
  el('count').textContent='カプセル '+(r?.candidateCount??0)+'個'+((r?.candidateCount??0)>30?'（表示30個）':'');
  el('add').disabled=busy||!accept||remaining()===0;
@@ -25,18 +25,27 @@ function controls(){
  el('mix').disabled=busy||!accept||!st.settled||!st.count||!!shakeSchedule;
  el('skip').hidden=true;
  el('test-shake').disabled=el('mix').disabled;
- el('online-finish').hidden=!host;el('online-finish').disabled=!foreground||busy||stale||!r;
+ el('online-manual-refresh').hidden=terminal;el('online-manual-refresh').disabled=terminal;
+ el('online-finish').hidden=!host||terminal;el('online-finish').disabled=!foreground||busy||stale||!r;
  el('open').disabled=!foreground||busy||stale||!r||st.phase==='ready'&&readySent||st.phase==='result'&&!host||!['ready','result'].includes(st.phase);
  if(st.phase==='result')el('open').textContent=host?'もう一度抽選':'ホストの操作を待っています';
  else if(st.phase==='ready')el('open').textContent=r?.openMode==='all_together'?'開封の準備OK':'カプセルを開ける';
  U.onlineRefresh();el('bulk-add').disabled=el('bulk-add').disabled||busy||!accept||!cfg.batchEndpoint;
+ if(snapshot)renderMembers();
 }
 function renderMembers(){
  const r=snapshot.room;
- const key=JSON.stringify([r.shareCode,r.status,r.showCandidates,snapshot.participants,snapshot.candidates,busy,stale]);
+ const key=JSON.stringify([r.shareCode,r.status,r.showCandidates,snapshot.participants,snapshot.candidates,busy,stale,foreground]);
  if(key===renderKey)return;renderKey=key;
  el('online-room-code').textContent='共有コード '+r.shareCode;
- el('online-members').textContent=(snapshot.participants||[]).map(p=>(p.online?'● ':'○ ')+p.nickname+(p.isHost?'（ホスト）':'')).join('　');
+ const members=(snapshot.participants||[]).map(p=>{
+  const row=document.createElement('div');row.className='member';
+  const name=document.createElement('span');name.className='member-name';name.textContent=(p.online?'● ':'○ ')+p.nickname+(p.isHost?'（ホスト）':'');row.append(name);
+  if(isHost()&&!p.isHost&&p.participantId!==snapshot.yourParticipantId){
+   const b=document.createElement('button');b.type='button';b.className='secondary online-kick';b.textContent='強制退出';b.setAttribute('aria-label',p.nickname+'を強制退出');b.disabled=!accepting()||busy;
+   b.onclick=()=>{if(!accepting()||busy||!isHost())return;const g=epoch;U.confirmAction('参加者を強制退出しますか？','「'+p.nickname+'」をルームから退出させます。投入済みの候補は残ります。','強制退出する',()=>{if(g!==epoch||!accepting()||!isHost()||!snapshot.participants.some(m=>m.participantId===p.participantId&&!m.isHost))return;mutate('kick-participant',{targetParticipantId:p.participantId,deleteCandidates:false},()=>say('参加者を強制退出しました。'))})};row.append(b);
+  }return row;
+ });el('online-members').replaceChildren(...members);
  const list=(snapshot.candidates||[]).map(c=>{
   const item=document.createElement('div');item.className='online-candidate';
   const name=document.createElement('span');name.textContent=c.text;item.append(name);
@@ -102,17 +111,26 @@ function apply(packet){
  if(!valid()||!foreground||packet.revision<mutationRevision)return;
  const data=packet.data;clock.sample(data.serverNow,packet.sent,packet.received);lastRead=Date.now();stale=false;
  if(pendingRevision!==null&&packet.revision>=pendingRevision){pendingRevision=null;busy=false}
- if(data.membershipStatus!=='active'){say('ルームは終了または退出済みです。戻る操作で退出してください。');snapshot=null;controls();return}
+ if(data.room?.roomId&&data.room.roomId!==roomId)return;
+ if(data.membershipStatus==='room_finished'||data.room?.status==='finished'){endSession('ルームは終了しました。','終了');return}
+ if(data.membershipStatus==='kicked'){endSession('ルームから退出しました（ホストによる強制退出など）。','退出済み');return}
+ if(data.membershipStatus!=='active'){stale=true;say('参加状態を確認できませんでした。再同期してください。');controls();return}
  if(data.room?.roomId!==roomId)return;
  snapshot=data;renderMembers();syncVisual();
 }
 const sync=root.GachaRoomSync.createSync({
  read:async()=>{const revision=mutationRevision,sent=Date.now(),data=await api.call('resume-session');return {revision,data,sent,received:Date.now()}},apply,
- onStatus:s=>{if(s==='synced'&&snapshot&&['接続中…','復帰時の再同期中…'].includes(el('online-note').textContent))say('');el('online-status').textContent=s==='stale'?'再接続待ち':status==='realtime'?'リアルタイム':cfg.lanTest?'LAN定期同期':'定期同期'},
- onError:e=>{if(valid()){stale=true;if(pendingRevision!==null){pendingRevision=null;busy=false}if(['unauthorized','not_a_member','room_not_found'].includes(e.code))snapshot=null;say(e.message||'同期に失敗しました。再同期できます。');controls()}}
+ onStatus:s=>{if(!valid()||terminal)return;if(s==='synced'&&snapshot&&['接続中…','復帰時の再同期中…'].includes(el('online-note').textContent))say('');el('online-status').textContent=s==='stale'?'再接続待ち':status==='realtime'?'リアルタイム':cfg.lanTest?'LAN定期同期':'定期同期'},
+ onError:e=>{if(valid()){stale=true;if(pendingRevision!==null){pendingRevision=null;busy=false}if(['unauthorized','not_a_member','room_not_found'].includes(e.code)){endSession(e.code==='room_not_found'?'ルームは終了または削除されました。':'ルームへの参加が終了しました。','退出済み');return}say(e.message||'同期に失敗しました。再同期できます。');controls()}}
 });
 function stop(){
  epoch++;sync.stop();api.disconnect();if(timer!==null)clearInterval(timer);timer=null;roomId=null;snapshot=null;busy=false;renderKey='';pendingRevision=null;mutationRevision=0;pendingReveal=null;seenDraw=null;readySent=false;drawSchedule=null;shakeSchedule=null;seenShake=null;openingAt=null;clock.reset();
+}
+function endSession(message,label){
+ stop();terminal=true;stale=true;
+ el('online-status').textContent=label;say(message+' 左上の戻るボタンで戻れます。');
+ el('online-members').replaceChildren();el('online-candidate-list').replaceChildren();
+ E.stopGameFeedback?.();E.reset();controls();
 }
 async function connect(join){
  if(setupBusy||!cfg.enabled)return;
@@ -125,7 +143,7 @@ async function connect(join){
   const data=await api.call(join?'join-room':'create-room',join?{nickname:name,shareCode:code}:{hostNickname:name,showCandidates:el('online-visible').value!=='false',showSubmitter:el('online-submitter').value==='true',maxCandidatesPerPerson:[1,2,3,5,10].includes(Number(el('online-limit').value))?Number(el('online-limit').value):null,openMode:el('online-open-mode').value==='all_together'?'all_together':'own_pace'},null);
   if(g!==epoch||U.getState().screen!=='online'){if(data.participantToken)api.call('leave-room',{},data.participantToken).catch(()=>{});return}
   if(!data.room?.roomId||typeof data.participantToken!=='string')throw {message:'ルーム応答が正しくありません。'};
-  roomId=data.room.roomId;snapshot=null;renderKey='';stale=true;initial=true;mutationRevision=0;pendingRevision=null;visualSeq=0;lastRead=0;status='polling';
+  terminal=false;roomId=data.room.roomId;snapshot=null;renderKey='';stale=true;initial=true;mutationRevision=0;pendingRevision=null;visualSeq=0;lastRead=0;status='polling';
   U.startOnline();el('game-subtitle').textContent=cfg.lanTest?'LAN通信テスト':'オンライン（検証）';el('online-room-code').textContent='共有コード '+data.room.shareCode;say('接続中…');
   api.attach(roomId,data.participantToken,()=>sync.invalidate(),s=>{status=s;sync.invalidate()});
   sync.start(roomId);if(!foreground)sync.setPaused(true);
@@ -138,7 +156,7 @@ async function mutate(name,body={},after){
  const g=epoch;busy=true;controls();
  try{
   const res=await api.call(name,body);if(g!==epoch)return false;
-  pendingRevision=++mutationRevision;after?.(res);sync.invalidate(true);return true
+  pendingRevision=++mutationRevision;after?.(res);if(g===epoch)sync.invalidate(true);return true
  }catch(e){if(g===epoch){stale=true;pendingRevision=++mutationRevision;say((e.message||'通信に失敗しました。')+' 最新状態を確認してから再操作してください。');sync.invalidate(true)}return false}
  finally{if(g===epoch){if(pendingRevision===null)busy=false;controls();if(snapshot)renderMembers()}}
 }
@@ -165,12 +183,13 @@ function open(){
  });
 }
 function leave(){
+ if(terminal){terminal=false;return}
  if(!roomId)return;
  // Capture the token in call() before disconnecting. Never block back navigation.
  const leaving=api.call('leave-room',{});stop();const g=epoch;leaving.catch(()=>{if(g!==epoch)return;el('online-error').textContent='退出通知を送信できませんでした。サーバー側で接続がタイムアウトするまで待つ場合があります。'});
 }
-on('online-finish',()=>{if(valid()&&isHost()&&!stale)U.confirmAction('ルームを終了しますか？','全参加者のオンラインルームを終了します。','終了する',()=>mutate('finish-room',{},()=>say('ルームを終了しました。戻る操作で退出できます。')))});
-on('online-setup',()=>U.showOnline());on('online-create',()=>connect(false));on('online-join',()=>connect(true));on('online-manual-refresh',()=>sync.invalidate(true));
+on('online-finish',()=>{if(valid()&&isHost()&&!stale)U.confirmAction('ルームを終了しますか？','全参加者のオンラインルームを終了します。','終了する',()=>mutate('finish-room',{},()=>endSession('ルームは終了しました。','終了')))});
+on('online-setup',()=>U.showOnline());on('online-create',()=>connect(false));on('online-join',()=>connect(true));on('online-manual-refresh',()=>{if(valid()&&!terminal)sync.invalidate(true)});
 el('online-setup').disabled=!cfg.enabled;
 if(cfg.lanTest){el('online-setup').textContent='LANで遊ぶ';el('group-preview-notice').textContent='このPCのLANテストサーバーに接続するには、下の「LANで遊ぶ」を選んでください。上の体験ルームは端末内専用です。';el('online-test-notice').textContent='同じWi-Fi内の模擬サーバーです。本番通信・広告は使いません。実名や個人情報は入れないでください。';}
 else if(cfg.enabled)el('group-preview-notice').textContent='上の体験ルームは端末内専用です。別端末で遊ぶには、下の「オンラインで遊ぶ」を選択してください。';el('online-availability').textContent=cfg.enabled?(cfg.lanTest?'同じWi-Fi内のLAN模擬サーバーに接続します。':'検証用Supabaseに接続します。'):'検証用サーバー設定が必要です（端末内体験は上から選択できます）。';
@@ -178,5 +197,5 @@ function lifecycle(active){foreground=active;if(active)clock.reset();if(!valid()
 if(root.GachaLifecycle)root.GachaLifecycle.subscribe(lifecycle);
 else document.addEventListener?.('visibilitychange',()=>lifecycle(!document.hidden));
 E.subscribe(()=>{if(valid()){syncVisual();controls()}});
-root.GachaOnline=Object.freeze({submitSingle,submitBulk,draw,shake,timeline,open,leave,remaining,controls,cancelSetup:()=>{if(setupBusy)epoch++}});
+root.GachaOnline=Object.freeze({submitSingle,submitBulk,draw,shake,timeline,open,leave,remaining,controls,isTerminal:()=>terminal,cancelSetup:()=>{if(setupBusy)epoch++}});
 })(globalThis);
