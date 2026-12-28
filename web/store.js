@@ -8,6 +8,39 @@ function parseLines(value){
  const items=String(value??'').split(/\r\n|\r|\n/).map(s=>s.trim()).filter(Boolean);
  return {items,tooLong:items.findIndex(s=>s.length>60)};
 }
+// Versioned self-contained sharing text. No network, identifiers or history.
+const SHARE_LIMIT=16000,SHARE_PREFIX='GM1:',HIDDEN_PREFIX='GM2:';
+// Base64 is only a spoiler mask, not encryption. The recipient's device
+// necessarily receives the candidates in order to draw them offline.
+function encodeShare(name,items,hidden=false){
+ name=typeof name==='string'?name.trim():'';
+ if(!name||name.length>40||!validItems(items))return null;
+ const json=JSON.stringify({name,items:items.map(s=>s.trim())});
+ let payload;
+ if(hidden){
+  const bytes=new TextEncoder().encode(json);
+  payload=HIDDEN_PREFIX+btoa(String.fromCharCode(...bytes));
+ }else payload=SHARE_PREFIX+json;
+ const value='みんなでガチャメーカーで遊ぼう！\n'+(hidden?'中身は開けるまでのお楽しみ！\n':'')+'アプリの「共有ガチャを読み込む」に、このメッセージをコピーして貼り付けてね。\n'+payload;
+ return value.length<=SHARE_LIMIT?value:null;
+}
+function decodeShare(value){
+ if(typeof value!=='string'||!value.trim()||value.length>SHARE_LIMIT)return null;
+ const lines=value.split(/\r\n|\r|\n/).map(s=>s.trim()).filter(s=>s.startsWith(SHARE_PREFIX)||s.startsWith(HIDDEN_PREFIX));
+ if(lines.length!==1)return null;
+ try{
+  const hidden=lines[0].startsWith(HIDDEN_PREFIX);
+  let json=lines[0].slice(SHARE_PREFIX.length);
+  if(hidden){
+   if(!/^[A-Za-z0-9+/]+={0,2}$/.test(json)||json.length%4!==0)return null;
+   const bytes=atob(json);if(btoa(bytes)!==json)return null;
+   json=new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(bytes,c=>c.charCodeAt(0)));
+  }
+  const data=JSON.parse(json);
+  if(!data||typeof data.name!=='string'||!data.name.trim()||data.name.trim().length>40||!validItems(data.items))return null;
+  return {name:data.name.trim(),items:data.items.map(s=>s.trim()),...(hidden?{hidden:true}:{})};
+ }catch(_){return null}
+}
 function create(storage){
  let persistent=!!storage,data={presets:[],history:[]},serial=0;
  try{
@@ -45,6 +78,6 @@ function create(storage){
   clearHistory(){data.history=[];commit();}
  });
 }
-const api={create,parseLines,MAX_PRESETS,MAX_HISTORY,MAX_ITEMS,KEY};
+const api={create,parseLines,MAX_PRESETS,MAX_HISTORY,MAX_ITEMS,KEY,encodeShare,decodeShare,SHARE_LIMIT};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.GachaStore=api;
 })(globalThis);

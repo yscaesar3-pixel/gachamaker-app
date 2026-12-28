@@ -7,11 +7,12 @@
  <div class="home-copy"><h1>何が出るか、お楽しみ！</h1><p>好きなことばを入れて、オリジナルガチャを作ろう。</p></div>
  <button class="primary big" id="play">あそぶ <span aria-hidden="true">›</span></button>
  <div class="home-foot"><button class="quiet" id="home-solo">ひとりで遊ぶ</button><button class="quiet" id="home-group">みんなで遊ぶ</button></div>
+ <button id="home-import" class="secondary share-entry">共有ガチャを読み込む</button>
  <div class="home-tools"><button id="home-presets" class="secondary">プリセット</button><button id="home-history" class="secondary">抽選履歴</button></div>
 </section>
 <section id="screen-help" class="screen" hidden>
  <header class="nav"><button class="back icon-btn" data-back="home" aria-label="ホームへ">‹</button><h1>あそび方</h1></header>
- <div class="panel help"><h2>1. カプセルを入れる</h2><p>候補を入力して投入。まとめて入力なら1行に1候補、最大30個まで入れられます。</p><h2>2. ガチャを回す</h2><p>ボタンを押すか、ハンドルをドラッグして回します。</p><h2>3. カプセルを開ける</h2><p>何が出るかは開けるまでお楽しみ！</p></div>
+ <div class="panel help"><h2>1. カプセルを入れる</h2><p>候補を入力して投入。まとめて入力なら1行に1候補、最大30個まで入れられます。</p><h2>2. ガチャを回す</h2><p>ボタンを押すか、ハンドルをドラッグして回します。</p><h2>3. カプセルを開ける</h2><p>何が出るかは開けるまでお楽しみ！</p><h2>4. ガチャを共有する</h2><p>ひとりで遊ぶ画面やプリセットから共有。受け取った人はホームの「共有ガチャを読み込む」に貼り付けて遊べます。</p></div>
  <button class="primary big" data-back="mode">あそぶ</button>
 </section>
 <section id="screen-mode" class="screen" hidden>
@@ -49,6 +50,11 @@
  <div id="preset-list" class="saved-list"></div>
  <button class="primary big" id="new-preset-game">新しいガチャを作る</button>
 </section>
+<section id="screen-import" class="screen" hidden>
+ <header class="nav"><button class="back icon-btn" data-back="home" aria-label="ホームへ">‹</button><h1>共有ガチャ</h1></header>
+ <article class="panel"><label for="import-text" class="field-label">受け取った共有メッセージ</label><textarea id="import-text" class="field bulk-text" rows="5" maxlength="16000" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ここに貼り付け"></textarea><p id="import-error" class="inline-message" role="status"></p><button id="import-preview-button" class="primary big">内容を確認</button></article>
+ <article id="import-preview" class="panel" hidden><h2 id="import-name"></h2><p id="import-count" class="saved-meta"></p><div id="import-items" class="import-items"></div><button id="import-play" class="primary big">ひとりで回す</button></article>
+</section>
 <section id="screen-history" class="screen" hidden>
  <header class="nav"><button class="back icon-btn" data-back="home" aria-label="ホームへ">‹</button><h1>抽選履歴</h1></header>
  <div class="history-head"><span id="history-count" class="muted"></span><button id="clear-history" class="secondary">すべて削除</button></div>
@@ -58,6 +64,7 @@
 <section id="screen-game" class="screen game" hidden>
  <header class="nav"><button class="back icon-btn" id="game-back" aria-label="戻る">‹</button><div class="game-heading"><h1 id="game-title">ひとりで遊ぶ</h1><span id="game-subtitle"></span></div><button class="icon-btn" id="gear" aria-label="設定">⚙</button></header>
  <article id="online-room-panel" class="panel" hidden><div class="panel-head"><h2 id="online-room-code"></h2><span id="online-status" class="small-pill">接続中</span></div><div id="online-members" class="members"></div><p id="online-note" class="small-note" role="status"></p><div class="row"><button id="online-manual-refresh" class="secondary">再同期</button><button id="online-finish" class="secondary" hidden>ルーム終了</button></div></article>
+ <p id="hidden-share-note" class="notice" hidden>秘密のガチャ：開封するまで中身はお楽しみ！</p>
  <div class="game-stage"><div class="count" id="count"></div><canvas id="c" width="800" height="1000" aria-label="ガチャガチャのハンドルをドラッグして回せます"></canvas><div id="status" role="status"></div><div id="result" aria-live="polite"></div><p id="history-result-note" class="inline-message" role="status"></p></div>
  <div class="panel input-panel" id="input-panel"><div class="panel-head"><h2>カプセルを投入</h2><span class="muted" id="input-limit-label">最大30個</span></div>
  <div id="player-picker" hidden><label for="active-player" class="field-label">投入するプレイヤー</label><select class="field" id="active-player"></select></div>
@@ -72,6 +79,7 @@
  <p class="small-note" id="entry-note" hidden>候補はこの画面では一覧表示しません（端末内試作）。</p>
  </div>
  <button id="spin" class="primary big">ガチャを回す！</button><button id="open" class="primary big">開封</button>
+ <button id="game-share" class="secondary result-save" type="button" hidden>このガチャを共有</button>
  <button id="result-save-preset" class="secondary result-save" type="button" hidden>今回の候補をプリセットに保存</button>
  <details id="game-history-panel" class="panel"><summary>抽選履歴 <span id="game-history-count" class="muted"></span></summary><p id="game-history-storage-note" class="small-note" hidden></p><div id="game-history-list" class="game-history-list"></div></details>
  <div class="row"><button id="mix" class="secondary">撹拌</button><button id="sample" class="secondary">サンプル投入</button><button id="skip" class="secondary">スキップ</button></div>
@@ -83,4 +91,24 @@
  </details>
  <details id="settings" class="panel"><summary>設定・動作確認</summary><div class="feedback-row"><label><input type="checkbox" id="keep">当選候補を戻す</label><label><input type="checkbox" id="sound" checked>効果音</label><label><input type="checkbox" id="haptics" checked>振動</label><label>音量<input type="range" id="volume" min="0" max="100" value="75" aria-label="効果音の音量"></label><button id="enable-motion" type="button">シェイクを有効にする</button><button id="test-shake" type="button">シェイクを試す</button><button id="test-feedback" type="button">音・振動を試す</button><span id="motion-status" role="status">シェイクOFF</span><button id="reset">リセット</button></div></details>
 </section>
-</main><div id="confirm-layer" class="confirm-layer" hidden><section class="confirm-card" role="dialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-body"><h2 id="confirm-title"></h2><p id="confirm-body"></p><div class="confirm-actions"><button id="confirm-cancel" class="secondary">キャンセル</button><button id="confirm-ok" class="primary">戻る</button></div></section></div><script src="lifecycle.js"></script><script src="preferences.js"></script><script src="physics.js"></script><script src="audio.js"></script><script src="feedback.js"></script><script src="art.js"></script><script src="engine.js"></script><script src="store.js"></script><script src="network-config.js"></script><script src="vendor/supabase.js"></script><script src="room-sync.js"></script><script src="ui.js"></script><script src="clock-sync.js"></script><script src="online-ui.js"></script></body></html>
+</main>
+<div id="guide-layer" class="feature-layer" hidden><section class="feature-card" role="dialog" aria-modal="true" aria-labelledby="guide-title">
+ <h2 id="guide-title">はじめに</h2>
+ <div class="guide-step"><span class="guide-icon">＋</span><div><strong>候補を入れる</strong><p>好きな言葉を入力。まとめて投入もできます。</p></div></div>
+ <div class="guide-step"><span class="guide-icon">↻</span><div><strong>混ぜて回す</strong><p>撹拌ボタンやシェイクで混ぜ、ハンドルやボタンで回します。</p></div></div>
+ <div class="guide-step"><span class="guide-icon">✦</span><div><strong>カプセルを開ける</strong><p>タップして結果を確認。ひとりでも、みんなでも遊べます。</p></div></div>
+ <div class="guide-step"><span class="guide-icon">↗</span><div><strong>作ったガチャを共有</strong><p>共有メッセージを送れば、相手もひとりで回せます。</p></div></div>
+ <button id="guide-close" class="primary big">はじめる</button>
+ <p class="small-note">使い方はホームの「？」から確認できます。</p>
+</section></div>
+<div id="share-layer" class="feature-layer" hidden><section class="feature-card" role="dialog" aria-modal="true" aria-labelledby="share-title">
+ <h2 id="share-title">ガチャを共有</h2><p id="share-count" class="saved-meta"></p>
+ <label for="share-visibility" class="field-label">相手への中身の表示</label>
+ <select id="share-visibility" class="field"><option value="public">公開する</option><option value="hidden">開封まで隠す</option></select>
+ <p id="share-visibility-note" class="small-note">候補の内容も相手に伝わります。個人情報は含めないでください。</p>
+ <label for="share-text" class="field-label">共有メッセージ</label><textarea id="share-text" class="field bulk-text" readonly rows="4"></textarea>
+ <p id="share-note" class="inline-message" role="status"></p>
+ <button id="share-send" class="primary big">共有する</button><div class="row"><button id="share-copy" class="secondary">コピー</button><button id="share-close" class="secondary">閉じる</button></div>
+ <p class="small-note">相手はホームの「共有ガチャを読み込む」に貼り付けて遊べます。</p>
+</section></div>
+<div id="confirm-layer" class="confirm-layer" hidden><section class="confirm-card" role="dialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-body"><h2 id="confirm-title"></h2><p id="confirm-body"></p><div class="confirm-actions"><button id="confirm-cancel" class="secondary">キャンセル</button><button id="confirm-ok" class="primary">戻る</button></div></section></div><script src="lifecycle.js"></script><script src="preferences.js"></script><script src="physics.js"></script><script src="audio.js"></script><script src="feedback.js"></script><script src="art.js"></script><script src="engine.js"></script><script src="store.js"></script><script src="network-config.js"></script><script src="vendor/supabase.js"></script><script src="room-sync.js"></script><script src="ui.js"></script><script src="clock-sync.js"></script><script src="online-ui.js"></script></body></html>

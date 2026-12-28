@@ -20,11 +20,11 @@ const radius=b=>P.radius(b);
 const desiredRadius=()=>P.targetRadius(entries().length);
 function entries(){return [...balls,...(feed?[feed.entry]:[]),...queue]}
 function ui(){
- const idle=phase==='idle',n=entries().length;
- $('status').textContent=({idle:feed||queue.length?'カプセル投入中…':'候補を投入、またはハンドルを回す',mix:'カプセルを撹拌中…',spin:'ハンドルを回転中…',route:'カプセルが落下中…',drop:'カプセル排出！',zoom:'カプセルにズーム…',ready:'カプセルをタップして開封',opening:'開封中…',result:'抽選結果',return:'カプセルを戻しています',remove:'カプセルを取り除いています'})[phase];
- document.body?.classList?.toggle('reveal',['ready','opening','result'].includes(phase));$('count').textContent='カプセル '+n+'個';$('add').disabled=!idle||n>=30;$('sample').disabled=!idle||n>25;$('mix').disabled=$('spin').disabled=!active()||!balls.length;
+ const idle=phase==='idle',n=entries().length,secret=globalThis.GachaShell?.isHiddenShare?.()===true;
+ $('status').textContent=({idle:feed||queue.length?'カプセル投入中…':secret?'ハンドルを回して抽選':'候補を投入、またはハンドルを回す',mix:'カプセルを撹拌中…',spin:'ハンドルを回転中…',route:'カプセルが落下中…',drop:'カプセル排出！',zoom:'カプセルにズーム…',ready:'カプセルをタップして開封',opening:'開封中…',result:'抽選結果',return:'カプセルを戻しています',remove:'カプセルを取り除いています'})[phase];
+ document.body?.classList?.toggle('reveal',['ready','opening','result'].includes(phase));$('count').textContent='カプセル '+n+'個';$('add').disabled=secret||!idle||n>=30;$('sample').disabled=secret||!idle||n>25;$('mix').disabled=$('spin').disabled=!active()||!balls.length;
  $('open').disabled=!['ready','result'].includes(phase);$('open').textContent=phase==='result'?'次の抽選':'カプセルを開ける';$('skip').disabled=!(phase in times);$('test-shake').disabled=!active()||!balls.length;
- $('list').replaceChildren(...entries().map(b=>{const btn=document.createElement('button');btn.type='button';btn.textContent='× '+b.text;btn.disabled=!active();btn.onclick=()=>remove(b.id);return btn}));
+ $('list').replaceChildren(...(secret?[]:entries()).map(b=>{const btn=document.createElement('button');btn.type='button';btn.textContent='× '+b.text;btn.disabled=!active();btn.onclick=()=>remove(b.id);return btn}));
  if(globalThis.GachaShell?.isOnline?.())globalThis.GachaOnline?.controls();
 }
 // Validate a whole batch before mutating the queue. Duplicates in text are intentional.
@@ -276,6 +276,7 @@ function open(resultText){if(!foreground())return false;S.unlock();if(phase==='r
 let composing=false;
 const input=$('candidate');
 function submitCandidate(){
+ if(globalThis.GachaShell?.isHiddenShare?.())return false;
  S.unlock();
  if(composing)return false;
  const value=input.value.trim();
@@ -291,7 +292,7 @@ input.onkeydown=e=>{
  if(e.key!=='Enter'||e.isComposing||composing||e.keyCode===229)return;
  e.preventDefault();submitCandidate();
 };
-$('sample').onclick=()=>{S.unlock();['ラーメン','焼肉','寿司','カレー','パスタ'].forEach(text=>enqueue(text))};
+$('sample').onclick=()=>{if(globalThis.GachaShell?.isHiddenShare?.())return;S.unlock();['ラーメン','焼肉','寿司','カレー','パスタ'].forEach(text=>enqueue(text))};
 $('mix').onclick=()=>{S.unlock();requestMix()};
 $('spin').onclick=()=>{S.unlock();if(globalThis.GachaShell?.isOnline?.())globalThis.GachaOnline?.draw();else startSpin()};$('open').onclick=()=>globalThis.GachaShell?.isOnline?.()?globalThis.GachaOnline?.open():open();
 function seek(kind,seconds){
@@ -304,7 +305,7 @@ function seek(kind,seconds){
 function skip(){if(phase==='mix'||phase==='opening'||phase==='remove'||phase==='return')finish();else if(['spin','route','drop','zoom'].includes(phase)){while(['spin','route','drop','zoom'].includes(phase))finish()}}
 $('skip').onclick=skip;
 function reset(){balls=[];queue=[];feed=null;out=null;drag=null;manualDrive=0;angle=0;particles=[];serial=0;selectedId=null;$('result').textContent='';setPhase('idle')}
-$('reset').onclick=reset;
+$('reset').onclick=()=>{if(!globalThis.GachaShell?.isHiddenShare?.())reset()};
 function pos(e){const r=c.getBoundingClientRect();return [(e.clientX-r.left)*400/r.width,(e.clientY-r.top)*500/r.height]}
 c.onpointerdown=e=>{if(!foreground())return;S.unlock();const [x,y]=pos(e);if(phase==='ready'&&Math.hypot(x-200,y-245)<100){if(globalThis.GachaShell?.isOnline?.())globalThis.GachaOnline?.open();else open();return}if(active()&&balls.length&&Math.hypot(x-200,y-artCrankY())<65){drag={a:Math.atan2(y-artCrankY(),x-200),sum:0,id:e.pointerId};c.setPointerCapture(e.pointerId)}};
 c.onpointermove=e=>{if(!drag||drag.id!==e.pointerId)return;const [x,y]=pos(e);if(Math.hypot(x-200,y-artCrankY())<9)return;const a=Math.atan2(y-artCrankY(),x-200),d=Math.atan2(Math.sin(a-drag.a),Math.cos(a-drag.a));drag.a=a;drag.sum+=d;angle+=d;const notch=Math.floor(angle/(Math.PI/6));if(notch!==lastNotch){lastNotch=notch;cue('ratchet')}manualDrive=clamp(Math.abs(d)*7);if(Math.abs(drag.sum)>=Math.PI*1.5){drag=null;if(globalThis.GachaShell?.isOnline?.())globalThis.GachaOnline?.draw();else startSpin(true)}};

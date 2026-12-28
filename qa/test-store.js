@@ -21,3 +21,34 @@ const broken=G.create({getItem(){throw Error('denied')},setItem(){throw Error('d
 assert.equal(broken.persistent(),false);const result=broken.savePreset('一時',['候補']);assert.equal(result.ok,true);assert.equal(result.persistent,false);assert.equal(broken.presets().length,1);
 const corrupted=G.create({getItem:()=>'{broken',setItem:()=>{}});assert.equal(corrupted.presets().length,0);
 console.log('PASS: parsing, duplicates, validation, persistence, limits, deletion, denied and corrupt storage');
+
+const shareItems=['寿司','寿司','🍛カレー','"引用"','<b>文字</b>','改行\n候補'];
+const shared=G.encodeShare('夕食ガチャ',shareItems);
+assert.deepEqual(G.decodeShare(shared),{name:'夕食ガチャ',items:shareItems});
+assert.deepEqual(G.decodeShare(shared.split('\n').at(-1)),{name:'夕食ガチャ',items:shareItems});
+assert.deepEqual(G.decodeShare(shared.replace(/\n/g,'\r\n')),{name:'夕食ガチャ',items:shareItems});
+assert.equal(G.decodeShare('ABC234'),null);
+assert.equal(G.decodeShare('GM1:{'),null);
+assert.equal(G.decodeShare('GM2:{"name":"x","items":["y"]}'),null);
+assert.equal(G.decodeShare(shared+'\n'+shared),null);
+assert.equal(G.encodeShare('x',Array(31).fill('x')),null);
+assert.equal(G.encodeShare('x',['a'.repeat(61)]),null);
+assert.equal(G.decodeShare('GM1:'+JSON.stringify({name:'x',items:[{}]})),null);
+assert.equal(G.decodeShare('GM1:'+JSON.stringify({name:'x',items:['x'.repeat(61)]})),null);
+assert.equal(G.decodeShare('x'.repeat(16001)),null);
+assert.deepEqual(G.decodeShare(G.encodeShare('最大',Array(30).fill('🍣'.repeat(30)))).items,Array(30).fill('🍣'.repeat(30)));
+console.log('PASS: versioned offline share roundtrip, emoji/duplicates/quotes, strict validation and size limits');
+
+const mystery=G.encodeShare('秘密',shareItems,true);
+assert.ok(mystery.includes('GM2:'));
+for(const item of shareItems)assert.ok(!mystery.includes(item));
+assert.deepEqual(G.decodeShare(mystery),{name:'秘密',items:shareItems,hidden:true});
+assert.deepEqual(G.decodeShare(mystery.replace(/\n/g,'\r\n')),{name:'秘密',items:shareItems,hidden:true});
+assert.equal(G.decodeShare(mystery+'\n'+shared),null);
+assert.equal(G.decodeShare('GM2:////'),null); // invalid UTF-8
+assert.equal(G.decodeShare('GM2:abc'),null);
+assert.equal(G.decodeShare('GM2:'+btoa('{"name":"x","items":[1]}')),null);
+const worst=Array(30).fill('\u0001'.repeat(60));
+assert.deepEqual(G.decodeShare(G.encodeShare('\u0001'.repeat(40),worst,true)).items,worst);
+assert.deepEqual(G.decodeShare(G.encodeShare('最大',Array(30).fill('🍣'.repeat(30)),true)).items,Array(30).fill('🍣'.repeat(30)));
+console.log('PASS: hidden share encoding, old public format compatibility, malformed base64/UTF-8/JSON rejection, maximum-length payload');
