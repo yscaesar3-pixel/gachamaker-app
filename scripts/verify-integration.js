@@ -18,4 +18,10 @@ assert.throws(()=>stageConfig({GACHA_STAGE_URL:'https://arpkjnbnyyytdcbzeitk.sup
 assert.throws(()=>stageConfig({GACHA_STAGE_URL:url}));
 assert.doesNotMatch(read('supabase/functions.sql').match(/perform realtime.send\([\s\S]*?\);/)[0],/candidateText|submitterNickname/);
 assert.match(read('ios/App/App/AppDelegate.swift'),/application\.applicationSupportsShakeToEdit\s*=\s*false/);
+assert.match(plist,/gachamaker-yutaxxx/);
+assert.equal((proj.match(/CODE_SIGN_ENTITLEMENTS = App\/App.entitlements;/g)||[]).length,2);
+assert.match(read('ios/App/App/App.entitlements'),/applinks:yscaesar3-pixel\.github\.io/);
+const scene=read('ios/App/App/SceneDelegate.swift');
+for(const marker of ['connectionOptions.urlContexts','connectionOptions.userActivities','takePendingLink','incomingShare'])assert.ok(scene.includes(marker));
+console.log('PASS: share URL scheme, associated domains entitlement, scene link capture');
 console.log('PASS: identity, iPhone, dependency pins, no ads/ATT, local SDK, staging-only guard, sanitized SQL broadcast');

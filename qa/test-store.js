@@ -52,3 +52,18 @@ const worst=Array(30).fill('\u0001'.repeat(60));
 assert.deepEqual(G.decodeShare(G.encodeShare('\u0001'.repeat(40),worst,true)).items,worst);
 assert.deepEqual(G.decodeShare(G.encodeShare('最大',Array(30).fill('🍣'.repeat(30)),true)).items,Array(30).fill('🍣'.repeat(30)));
 console.log('PASS: hidden share encoding, old public format compatibility, malformed base64/UTF-8/JSON rejection, maximum-length payload');
+
+for(const hidden of [false,true]){
+ const url=G.encodeShareLink('共有',shareItems,hidden);
+ assert.ok(url.startsWith('https://yscaesar3-pixel.github.io/gacha-share/#g='));
+ assert.deepEqual(G.decodeShare(url),{name:'共有',items:shareItems,...(hidden?{hidden:true}:{})});
+ assert.deepEqual(G.decodeShare(G.shareMessage('共有',shareItems,hidden)),G.decodeShare(url));
+ assert.deepEqual(G.decodeShare(url.replace('https://yscaesar3-pixel.github.io/gacha-share/','gachamaker-yutaxxx://share/')),G.decodeShare(url));
+ assert.equal(G.decodeShare(url+'!'),null);
+ assert.equal(G.decodeShare(url.replace('yscaesar3-pixel.github.io','evil.example')),null);
+ assert.equal(G.decodeShare(url+'\n'+shared),null);
+}
+assert.equal(G.encodeShareLink('長い',Array(30).fill('🍣'.repeat(30))),null);
+assert.ok(G.shareMessage('長い',Array(30).fill('🍣'.repeat(30)),true).includes('GM2:'));
+assert.equal(G.decodeShareLink('https://yscaesar3-pixel.github.io/gacha-share/#g=2.ab'),null);
+console.log('PASS: HTTPS/custom scheme roundtrips, untrusted host rejected, long-message fallback');

@@ -12,23 +12,33 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window?.makeKeyAndVisible()
 
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
+        for context in connectionOptions.urlContexts { GachaSharePlugin.receive(context.url) }
+        for activity in connectionOptions.userActivities where activity.activityType == NSUserActivityTypeBrowsingWeb {
+            if let url = activity.webpageURL { GachaSharePlugin.receive(url) }
+        }
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
         SceneDelegateProxy.shared.scene(scene, openURLContexts: URLContexts)
+        for context in URLContexts { GachaSharePlugin.receive(context.url) }
     }
 
     func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
         SceneDelegateProxy.shared.scene(scene, continue: userActivity)
+        if userActivity.activityType == NSUserActivityTypeBrowsingWeb, let url = userActivity.webpageURL {
+            GachaSharePlugin.receive(url)
+        }
     }
 }
 
 
-// Local share/copy only: no third-party SDK, no clipboard reads or network calls.
+// Local share/copy and incoming links: no third-party SDK, clipboard reads or network calls.
 final class GachaBridgeViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
-        bridge?.registerPluginInstance(GachaSharePlugin())
+        let plugin = GachaSharePlugin()
+        GachaSharePlugin.active = plugin
+        bridge?.registerPluginInstance(plugin)
     }
 }
 
@@ -38,8 +48,36 @@ public final class GachaSharePlugin: CAPPlugin, CAPBridgedPlugin {
     public let jsName = "GachaShare"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "share", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "copy", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "copy", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "takePendingLink", returnType: CAPPluginReturnPromise)
     ]
+
+    // Scene callbacks run on the main thread. Save a cold-start URL until JS
+    // has registered its listener; warm starts use the same one-shot queue.
+    fileprivate static weak var active: GachaSharePlugin?
+    private static var pendingLink: String?
+
+    fileprivate static func receive(_ url: URL) {
+        let value = url.absoluteString
+        guard value.utf8.count <= 1800,
+              value.hasPrefix("https://yscaesar3-pixel.github.io/gacha-share/#g=") ||
+              value.hasPrefix("gachamaker-yutaxxx://share/#g=") else { return }
+        DispatchQueue.main.async {
+            GachaSharePlugin.pendingLink = value
+            GachaSharePlugin.active?.notifyListeners("incomingShare", data: [:])
+        }
+    }
+
+    @objc public func takePendingLink(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            if let url = Self.pendingLink {
+                Self.pendingLink = nil
+                call.resolve(["url": url])
+            } else {
+                call.resolve()
+            }
+        }
+    }
 
     private func shareText(_ call: CAPPluginCall) -> String? {
         guard let text = call.getString("text"), !text.isEmpty, text.utf16.count <= 16000 else {

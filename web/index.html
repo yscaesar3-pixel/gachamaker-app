@@ -1,5 +1,6 @@
 <!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#d8efe0"><title>みんなでガチャメーカー</title><link rel="stylesheet" href="ui.css"></head>
 <body><main class="app">
+<p id="incoming-share-note" class="notice" role="status" hidden>共有ガチャを受信しました。今のプレイを終えてホームに戻ると確認できます。</p>
 <section id="screen-home" class="screen home">
  <header class="home-head"><button class="icon-btn" id="home-help" aria-label="遊び方">?</button></header>
  <div class="logo" aria-label="みんなでガチャメーカー"><span>みんなで</span><strong>ガチャ<span>メーカー</span></strong></div>
@@ -12,7 +13,7 @@
 </section>
 <section id="screen-help" class="screen" hidden>
  <header class="nav"><button class="back icon-btn" data-back="home" aria-label="ホームへ">‹</button><h1>あそび方</h1></header>
- <div class="panel help"><h2>1. カプセルを入れる</h2><p>候補を入力して投入。まとめて入力なら1行に1候補、最大30個まで入れられます。</p><h2>2. ガチャを回す</h2><p>ボタンを押すか、ハンドルをドラッグして回します。</p><h2>3. カプセルを開ける</h2><p>何が出るかは開けるまでお楽しみ！</p><h2>4. ガチャを共有する</h2><p>ひとりで遊ぶ画面やプリセットから共有。受け取った人はホームの「共有ガチャを読み込む」に貼り付けて遊べます。</p></div>
+ <div class="panel help"><h2>1. カプセルを入れる</h2><p>候補を入力して投入。まとめて入力なら1行に1候補、最大30個まで入れられます。</p><h2>2. ガチャを回す</h2><p>ボタンを押すか、ハンドルをドラッグして回します。</p><h2>3. カプセルを開ける</h2><p>何が出るかは開けるまでお楽しみ！</p><h2>4. ガチャを共有する</h2><p>ひとりで遊ぶ画面やプリセットから共有。リンクを押して開くか、ホームの「共有ガチャを読み込む」に貼り付けて遊べます。</p></div>
  <button class="primary big" data-back="mode">あそぶ</button>
 </section>
 <section id="screen-mode" class="screen" hidden>
@@ -52,7 +53,7 @@
 </section>
 <section id="screen-import" class="screen" hidden>
  <header class="nav"><button class="back icon-btn" data-back="home" aria-label="ホームへ">‹</button><h1>共有ガチャ</h1></header>
- <article class="panel"><label for="import-text" class="field-label">受け取った共有メッセージ</label><textarea id="import-text" class="field bulk-text" rows="5" maxlength="16000" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ここに貼り付け"></textarea><p id="import-error" class="inline-message" role="status"></p><button id="import-preview-button" class="primary big">内容を確認</button></article>
+ <article class="panel"><label for="import-text" class="field-label">受け取った共有リンク・コード</label><textarea id="import-text" class="field bulk-text" rows="5" maxlength="16000" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ここに貼り付け"></textarea><p id="import-error" class="inline-message" role="status"></p><button id="import-preview-button" class="primary big">内容を確認</button></article>
  <article id="import-preview" class="panel" hidden><h2 id="import-name"></h2><p id="import-count" class="saved-meta"></p><div id="import-items" class="import-items"></div><button id="import-play" class="primary big">ひとりで回す</button></article>
 </section>
 <section id="screen-history" class="screen" hidden>
@@ -109,6 +110,6 @@
  <label for="share-text" class="field-label">共有メッセージ</label><textarea id="share-text" class="field bulk-text" readonly rows="4"></textarea>
  <p id="share-note" class="inline-message" role="status"></p>
  <button id="share-send" class="primary big">共有する</button><div class="row"><button id="share-copy" class="secondary">コピー</button><button id="share-close" class="secondary">閉じる</button></div>
- <p class="small-note">相手はホームの「共有ガチャを読み込む」に貼り付けて遊べます。</p>
+ <p id="share-format-note" class="small-note"></p>
 </section></div>
 <div id="confirm-layer" class="confirm-layer" hidden><section class="confirm-card" role="dialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-body"><h2 id="confirm-title"></h2><p id="confirm-body"></p><div class="confirm-actions"><button id="confirm-cancel" class="secondary">キャンセル</button><button id="confirm-ok" class="primary">戻る</button></div></section></div><script src="lifecycle.js"></script><script src="preferences.js"></script><script src="physics.js"></script><script src="audio.js"></script><script src="feedback.js"></script><script src="art.js"></script><script src="engine.js"></script><script src="store.js"></script><script src="network-config.js"></script><script src="vendor/supabase.js"></script><script src="room-sync.js"></script><script src="ui.js"></script><script src="clock-sync.js"></script><script src="online-ui.js"></script></body></html>

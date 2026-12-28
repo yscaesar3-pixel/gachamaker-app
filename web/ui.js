@@ -7,11 +7,12 @@ let storage=null;try{storage=globalThis.localStorage}catch(_){}
 const saved=GachaStore.create(storage);
 const saveWarning='保存領域を利用できません。データは現在の画面を開いている間のみ保持されます。';
 const screens=['home','help','mode','group','room','game','presets','history','online','import'];
+let pendingLink=null;
 function show(name){
  if(!screens.includes(name))return;
  if(screen==='online'&&name!=='online'&&name!=='game')globalThis.GachaOnline?.cancelSetup?.();
  for(const n of screens)el('screen-'+n).hidden=n!==name;
- screen=name;if(name==='presets')renderPresets();if(name==='history')renderHistory();window.scrollTo(0,0);
+ screen=name;if(name==='home'||name==='import')openPendingLink();if(name==='presets')renderPresets();if(name==='history')renderHistory();window.scrollTo(0,0);
 }
 const on=(id,fn)=>el(id).addEventListener('click',fn);
 for(const b of document.querySelectorAll('[data-back]'))b.addEventListener('click',()=>show(b.dataset.back));
@@ -158,7 +159,9 @@ on('load-preset',()=>{
 function updateShare(){
  if(!shareDraft)return;
  const hidden=el('share-visibility').value==='hidden';
- const value=GachaStore.encodeShare(shareDraft.name,shareDraft.items,hidden);
+ const value=GachaStore.shareMessage(shareDraft.name,shareDraft.items,hidden);
+ const link=GachaStore.encodeShareLink(shareDraft.name,shareDraft.items,hidden);
+ el('share-format-note').textContent=link?'リンクを押してアプリを開けます。開かない場合はホームの「共有ガチャを読み込む」に貼り付けてください。':'内容が長いため共有コードで送信します。相手はホームの「共有ガチャを読み込む」に貼り付けてください。';
  el('share-text').value=value||'';
  el('share-visibility-note').textContent=hidden?'候補は開封時までアプリに表示しません。共有データは暗号化されません。個人情報は含めないでください。':'候補の内容も相手に伝わります。個人情報は含めないでください。';
  message('share-note',value?'':'共有メッセージを作成できませんでした。',!value);
@@ -208,11 +211,12 @@ el('share-layer').hidden=true;
 let imported=null;
 function clearImport(){imported=null;el('import-preview').hidden=true;el('import-items').replaceChildren();message('import-error','')}
 el('import-text').oninput=clearImport;
-on('import-preview-button',()=>{
+function previewImport(){
  clearImport();const data=GachaStore.decodeShare(el('import-text').value);
  if(!data){message('import-error','共有メッセージを正しく読み込めませんでした。全文をコピーして貼り付けてください。',true);return}
  imported=data;el('import-name').textContent=data.name;el('import-count').textContent=data.items.length+'個の候補';el('import-items').replaceChildren(...(data.hidden?[make('p',null,'中身は秘密です。開封して確認しましょう！')]:data.items.map(t=>make('p',null,t))));el('import-preview').hidden=false;
-});
+}
+on('import-preview-button',previewImport);
 on('import-play',()=>{
  if(screen!=='import'||!imported)return;
  const data=GachaStore.decodeShare(el('import-text').value);
@@ -224,8 +228,30 @@ const GUIDE_KEY='gachamaker.guide.v1';
 let guideSeen=false;try{guideSeen=storage?.getItem(GUIDE_KEY)==='1'}catch(_){}
 el('guide-layer').hidden=guideSeen;
 if(!guideSeen){el('screen-home').inert=true;el('guide-close').focus()}
-function closeGuide(){el('guide-layer').hidden=true;el('screen-home').inert=false;try{storage?.setItem(GUIDE_KEY,'1')}catch(_){}el('play').focus()}
+function closeGuide(){el('guide-layer').hidden=true;el('screen-home').inert=false;try{storage?.setItem(GUIDE_KEY,'1')}catch(_){}el('play').focus();openPendingLink()}
 on('guide-close',closeGuide);
+function openPendingLink(){
+ if(!pendingLink||!['home','import'].includes(screen)||!el('guide-layer').hidden||pendingConfirm||shareOrigin)return;
+ const url=pendingLink;pendingLink=null;el('incoming-share-note').hidden=true;
+ el('import-text').value=url;
+ if(screen!=='import')show('import');
+ previewImport();
+}
+function receiveShareLink(url){
+ if(!GachaStore.decodeShareLink(url))return false;
+ pendingLink=url;
+ openPendingLink();
+ el('incoming-share-note').hidden=!pendingLink;
+ return true;
+}
+async function installShareLinks(){
+ const plugin=nativeShare();
+ if(!plugin?.takePendingLink)return;
+ const drain=async()=>{try{const result=await plugin.takePendingLink();if(result?.url)receiveShareLink(result.url)}catch(_){}};
+ try{if(plugin.addListener)await plugin.addListener('incomingShare',drain)}catch(_){}
+ await drain();
+}
+
 document.addEventListener?.('keydown',e=>{
  if(!el('guide-layer').hidden){if(e.key==='Tab'){e.preventDefault();el('guide-close').focus()}else if(e.key==='Escape'){e.preventDefault();closeGuide()}return}
  if(!shareOrigin)return;
@@ -269,6 +295,7 @@ E.subscribe(evt=>{
  if(screen==='game'){if(E.getState().phase!=='result')message('history-result-note','');refreshControls()}
 });
 refreshSelect();refreshControls();
+void installShareLinks();
 // Only the candidate ID is decorated with local player identity;
 // drawing selection, timing and animation remain in the existing engine.
 globalThis.GachaShell=Object.freeze({

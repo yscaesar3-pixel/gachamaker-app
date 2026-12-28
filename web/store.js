@@ -24,10 +24,39 @@ function encodeShare(name,items,hidden=false){
  const value='みんなでガチャメーカーで遊ぼう！\n'+(hidden?'中身は開けるまでのお楽しみ！\n':'')+'アプリの「共有ガチャを読み込む」に、このメッセージをコピーして貼り付けてね。\n'+payload;
  return value.length<=SHARE_LIMIT?value:null;
 }
+const SHARE_WEB='https://yscaesar3-pixel.github.io/gacha-share/#g=',SHARE_APP='gachamaker-yutaxxx://share/#g=',LINK_LIMIT=1800;
+function encodeShareLink(name,items,hidden=false){
+ const old=encodeShare(name,items,hidden);
+ if(!old)return null;
+ const data=decodeShare(old),json=JSON.stringify({name:data.name,items:data.items});
+ const token=(hidden?'2.':'1.')+btoa(String.fromCharCode(...new TextEncoder().encode(json))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+ const url=SHARE_WEB+token;
+ return url.length<=LINK_LIMIT?url:null;
+}
+function decodeShareLink(value){
+ if(typeof value!=='string'||value.length>LINK_LIMIT)return null;
+ const prefix=[SHARE_WEB,SHARE_APP].find(p=>value.startsWith(p));
+ if(!prefix)return null;
+ const match=/^([12])\.([A-Za-z0-9_-]+)$/.exec(value.slice(prefix.length));
+ if(!match)return null;
+ try{
+  let b64=match[2].replace(/-/g,'+').replace(/_/g,'/');b64+='='.repeat((4-b64.length%4)%4);
+  const raw=atob(b64);if(btoa(raw)!==b64)return null;
+  const json=new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(raw,c=>c.charCodeAt(0)));
+  const data=JSON.parse(json);
+  if(!data||typeof data.name!=='string'||!data.name.trim()||data.name.trim().length>40||!validItems(data.items))return null;
+  return {name:data.name.trim(),items:data.items.map(s=>s.trim()),...(match[1]==='2'?{hidden:true}:{})};
+ }catch(_){return null}
+}
+function shareMessage(name,items,hidden=false){
+ const url=encodeShareLink(name,items,hidden);
+ return url?'みんなでガチャメーカーで遊ぼう！\n'+(hidden?'中身は開けるまでのお楽しみ！\n':'')+url:encodeShare(name,items,hidden);
+}
 function decodeShare(value){
  if(typeof value!=='string'||!value.trim()||value.length>SHARE_LIMIT)return null;
- const lines=value.split(/\r\n|\r|\n/).map(s=>s.trim()).filter(s=>s.startsWith(SHARE_PREFIX)||s.startsWith(HIDDEN_PREFIX));
+ const lines=value.split(/\r\n|\r|\n/).map(s=>s.trim()).filter(s=>s.startsWith(SHARE_PREFIX)||s.startsWith(HIDDEN_PREFIX)||s.startsWith(SHARE_WEB)||s.startsWith(SHARE_APP));
  if(lines.length!==1)return null;
+ if(lines[0].startsWith(SHARE_WEB)||lines[0].startsWith(SHARE_APP))return decodeShareLink(lines[0]);
  try{
   const hidden=lines[0].startsWith(HIDDEN_PREFIX);
   let json=lines[0].slice(SHARE_PREFIX.length);
@@ -78,6 +107,6 @@ function create(storage){
   clearHistory(){data.history=[];commit();}
  });
 }
-const api={create,parseLines,MAX_PRESETS,MAX_HISTORY,MAX_ITEMS,KEY,encodeShare,decodeShare,SHARE_LIMIT};
+const api={create,parseLines,MAX_PRESETS,MAX_HISTORY,MAX_ITEMS,KEY,encodeShare,decodeShare,encodeShareLink,decodeShareLink,shareMessage,SHARE_LIMIT};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.GachaStore=api;
 })(globalThis);
